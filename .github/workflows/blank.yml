@@ -1,0 +1,41 @@
+name: Wygeneruj sprawozdanie
+
+on: push
+
+jobs:
+  main:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14.6"
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          tinytex: true
+      - name: env setup
+        run: pip install --break-system-packages .
+      - name: register the kernel with default name
+        run: python -m ipykernel install --user --name python3 --display-name "Python 3"
+      - name: Strip kernel name from notebooks
+        run: |
+          python - <<'EOF'
+          import nbformat
+
+          nb = nbformat.read("main.ipynb", as_version=nbformat.NO_CONVERT)
+          nb.metadata.pop("kernelspec", None)
+          nb.metadata["kernelspec"] = {
+            "name": "python3",
+            "display_name": "Python 3",
+            "language": "python",
+          }         
+          nbformat.write(nb, "main.ipynb")
+          EOF
+      - name: generate report
+        run: quarto render projekt.ipynb --execute --to pdf
+      - name: Upload PDF artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: main-pdf
+          path: main.pdf
+          if-no-files-found: error
