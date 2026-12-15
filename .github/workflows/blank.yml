@@ -1,41 +1,53 @@
-name: Wygeneruj sprawozdanie
+name: Execute and render Examples
 
-on: push
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
 
 jobs:
-  main:
+  quarto-render:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.14.6"
-      - uses: quarto-dev/quarto-actions/setup@v2
-        with:
-          tinytex: true
-      - name: env setup
-        run: pip install --break-system-packages .
-      - name: register the kernel with default name
-        run: python -m ipykernel install --user --name python3 --display-name "Python 3"
-      - name: Strip kernel name from notebooks
-        run: |
-          python - <<'EOF'
-          import nbformat
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
 
-          nb = nbformat.read("main.ipynb", as_version=nbformat.NO_CONVERT)
-          nb.metadata.pop("kernelspec", None)
-          nb.metadata["kernelspec"] = {
-            "name": "python3",
-            "display_name": "Python 3",
-            "language": "python",
-          }         
-          nbformat.write(nb, "main.ipynb")
-          EOF
-      - name: generate report
-        run: quarto render projekt.ipynb --execute --to pdf
-      - name: Upload PDF artifact
+      - uses: quarto-dev/quarto-actions/setup@v2
+
+      - name: Cache TinyTeX
+        id: cache-tinytex
+        uses: actions/cache@v4
+        with:
+          path: ~/.TinyTeX
+          key: tinytex-${{ runner.os }}
+
+      - name: Install TinyTeX
+        if: steps.cache-tinytex.outputs.cache-hit != 'true'
+        run: quarto install tinytex
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+
+      - name: Render notebooks
+        run: |
+          quarto render projekt.ipynb \
+          --to pdf \
+          --execute \
+
+      - name: Upload generated files
+      
         uses: actions/upload-artifact@v7
         with:
-          name: main-pdf
-          path: main.pdf
+          name: projekt-pdf
+          path: projekt.pdf
           if-no-files-found: error
